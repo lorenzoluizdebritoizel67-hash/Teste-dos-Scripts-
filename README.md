@@ -1,6 +1,6 @@
 -- ==================== SISTEMA DE KEY (PRIMEIRO) ====================
 local KEY_CORRETA = "157"
-local VERSAO_HUB = "v82" -- Mude aqui para v84, v85... a cada update
+local VERSAO_HUB = "v83" -- Mude aqui para v84, v85... a cada update
 local p = game.Players.LocalPlayer
 local PlayerGui = p:WaitForChild("PlayerGui")
 
@@ -874,13 +874,6 @@ espArmaBtn.MouseButton1Click:Connect(function()
 	end
 end)
 
-aimbotAssassinoBtn.MouseButton1Click:Connect(function()
-	aimbotApenasAssassinoAtivo = not aimbotApenasAssassinoAtivo
-	aimbotAssassinoBtn.Text = aimbotApenasAssassinoAtivo and "Aimbot Apenas no Assassino: ON" or "Aimbot Apenas no Assassino: OFF"
-	aimbotAssassinoBtn.BackgroundColor3 = aimbotApenasAssassinoAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(25, 25, 25)
-	fovCircle.Visible = aimbotApenasAssassinoAtivo or aimbotAtivo
-end)
-
 mm2AutoFarmBtn.MouseButton1Click:Connect(function()
 	mm2AutoFarmAtivo = not mm2AutoFarmAtivo
 	mm2AutoFarmBtn.Text = mm2AutoFarmAtivo and "Auto Farm: ON" or "Auto Farm: OFF"
@@ -980,7 +973,6 @@ local function obterOuEquiparArma(meuChar, hum)
 	return nil
 end
 
--- ==================== AUTO KILL ASSASSINO ====================
 local function pegarTronco(char)
 	return char and (char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso") or char:FindFirstChild("HumanoidRootPart"))
 end
@@ -1010,6 +1002,100 @@ local function buscarAssassinoVivo()
 	return nil, nil, nil
 end
 
+-- ==================== AIMBOT ASSASSINO (ATIRA AUTOMÁTICO) ====================
+local cooldownAimbotAssassino = 0
+
+aimbotAssassinoBtn.MouseButton1Click:Connect(function()
+	aimbotApenasAssassinoAtivo = not aimbotApenasAssassinoAtivo
+	aimbotAssassinoBtn.Text = aimbotApenasAssassinoAtivo and "Aimbot Apenas no Assassino: ON" or "Aimbot Apenas no Assassino: OFF"
+	aimbotAssassinoBtn.BackgroundColor3 = aimbotApenasAssassinoAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(25, 25, 25)
+	fovCircle.Visible = aimbotApenasAssassinoAtivo or aimbotAtivo
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(0.06)
+		if aimbotApenasAssassinoAtivo and not executandoTpTiroRetorno and tick() >= cooldownAimbotAssassino then
+			local meuChar = p.Character
+			local hrp = meuChar and meuChar:FindFirstChild("HumanoidRootPart")
+			local meuHum = meuChar and meuChar:FindFirstChildOfClass("Humanoid")
+			if not hrp or not meuHum or meuHum.Health <= 0 then continue end
+
+			-- Só atira se o boneco for Sheriff/Herói (tem arma)
+			local meuPapel = detectarPapelMM2(p)
+			if meuPapel ~= "Sheriff" then continue end
+
+			local alvoPlr, alvoHum, alvoPart = buscarAssassinoVivo()
+			if not alvoPlr or not alvoHum or not alvoPart then continue end
+
+			-- Verifica se o assassino está na tela
+			local screenPos, onScreen = Camera:WorldToViewportPoint(alvoPart.Position)
+			if not onScreen then continue end
+
+			local arma = obterOuEquiparArma(meuChar, meuHum)
+			if not arma then continue end
+
+			executandoTpTiroRetorno = true
+			local posOriginal = hrp.CFrame
+			local camTipoOriginal = Camera.CameraType
+
+			pcall(function()
+				Camera.CameraType = Enum.CameraType.Scriptable
+				local tronco = pegarTronco(alvoPlr.Character) or alvoPart
+				if not tronco then return end
+
+				local mira = calcularPontoMiraAssassino(alvoPlr.Character, tronco)
+				local dir = (mira - hrp.Position).Unit
+				local posTiro = mira - dir * 8
+
+				hrp.AssemblyLinearVelocity = Vector3.zero
+				hrp.AssemblyAngularVelocity = Vector3.zero
+				hrp.CFrame = CFrame.lookAt(posTiro, mira)
+				Camera.CFrame = CFrame.lookAt(posTiro + Vector3.new(0, 1.5, 0), mira)
+
+				-- Força o Mouse a apontar no alvo (MM2 valida o tiro pelo Mouse.Hit)
+				pcall(function()
+					local camRay = Camera:ViewportPointToRay(
+						Camera.ViewportSize.X / 2,
+						Camera.ViewportSize.Y / 2
+					)
+					local ray = Ray.new(camRay.Origin, camRay.Direction * 600)
+					local hitPart, hitPos = Workspace:FindPartOnRay(ray, p.Character)
+					if hitPart and hitPos then
+						Mouse.Target = hitPart
+						Mouse.Hit = CFrame.new(hitPos)
+						Mouse.Origin = camRay.Origin
+						Mouse.UnitRay = ray
+					end
+				end)
+
+				if arma.Parent ~= meuChar then
+					meuHum:EquipTool(arma)
+					task.wait(0.12)
+				end
+
+				-- ATIRA de verdade
+				pcall(function()
+					arma:Activate()
+				end)
+			end)
+
+			pcall(function()
+				if hrp and hrp.Parent then
+					hrp.AssemblyLinearVelocity = Vector3.zero
+					hrp.AssemblyAngularVelocity = Vector3.zero
+					hrp.CFrame = posOriginal
+				end
+				Camera.CameraType = camTipoOriginal
+			end)
+
+			cooldownAimbotAssassino = tick() + 0.6
+			executandoTpTiroRetorno = false
+		end
+	end
+end)
+
+-- ==================== AUTO KILL ASSASSINO (CORRIGIDO) ====================
 local cooldownTiro = 0
 
 task.spawn(function()
@@ -1035,7 +1121,7 @@ task.spawn(function()
 							Camera.CameraType = Enum.CameraType.Scriptable
 
 							while autoKillAssassinoAtivo
-								and tick() - inicio < 0.7
+								and tick() - inicio < 1.2
 								and meuHum.Health > 0
 								and alvoHum.Health > 0
 								and alvoPlr.Character do
@@ -1043,6 +1129,7 @@ task.spawn(function()
 								local tronco = pegarTronco(alvoPlr.Character)
 								if not tronco then break end
 
+								-- Mira no TRONCO do assassino
 								local mira = calcularPontoMiraAssassino(alvoPlr.Character, tronco)
 								local dir = (mira - hrp.Position).Unit
 								local posTiro = mira - dir * 8
@@ -1052,13 +1139,13 @@ task.spawn(function()
 								hrp.CFrame = CFrame.lookAt(posTiro, mira)
 								Camera.CFrame = CFrame.lookAt(posTiro + Vector3.new(0, 1.5, 0), mira)
 
-								-- Atualiza o Mouse para apontar no alvo (MM2 depende disso pra validar o tiro)
+								-- Atualiza o Mouse (MM2 depende disso)
 								pcall(function()
 									local camRay = Camera:ViewportPointToRay(
 										Camera.ViewportSize.X / 2,
 										Camera.ViewportSize.Y / 2
 									)
-									local ray = Ray.new(camRay.Origin, camRay.Direction * 500)
+									local ray = Ray.new(camRay.Origin, camRay.Direction * 600)
 									local hitPart, hitPos = Workspace:FindPartOnRay(ray, p.Character)
 									if hitPart and hitPos then
 										Mouse.Target = hitPart
@@ -1070,16 +1157,21 @@ task.spawn(function()
 
 								local t = tick() - inicio
 
+								-- Garante arma equipada
 								if arma.Parent ~= meuChar then
-									meuHum:EquipTool(arma)
-								else
-									if tiros == 0 and t > 0.25 then
-										arma:Activate()
-										tiros = 1
-									elseif tiros == 1 and t > 0.5 then
-										arma:Activate()
-										tiros = 2
-									end
+									pcall(function() meuHum:EquipTool(arma) end)
+								end
+
+								-- Atira 2x (MM2 gun tem 6 balas, mas 2 já mata)
+								if tiros == 0 and t > 0.15 then
+									pcall(function() arma:Activate() end)
+									tiros = 1
+								elseif tiros == 1 and t > 0.45 then
+									pcall(function() arma:Activate() end)
+									tiros = 2
+								elseif tiros == 2 and t > 0.8 and alvoHum.Health > 0 then
+									pcall(function() arma:Activate() end)
+									tiros = 3
 								end
 
 								RunService.Heartbeat:Wait()
@@ -1096,7 +1188,7 @@ task.spawn(function()
 							Camera.CameraType = camTipoOriginal
 						end)
 
-						cooldownTiro = tick() + 1.5
+						cooldownTiro = tick() + 1.2
 						executandoTpTiroRetorno = false
 					end
 				end
@@ -2088,10 +2180,6 @@ RunService.RenderStepped:Connect(function()
 	if not executandoTpTiroRetorno then
 		if aimbotApenasAssassinoAtivo then
 			fovCircle.Position = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
-			local alvoParte = obterAlvoAssassinoMM2()
-			if alvoParte then
-				Camera.CFrame = CFrame.new(Camera.CFrame.Position, alvoParte.Position)
-			end
 		elseif aimbotAtivo then
 			fovCircle.Position = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
 			local alvoParte = obterAlvoAimbotGeral()
