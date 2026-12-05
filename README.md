@@ -1024,7 +1024,7 @@ task.spawn(function()
 							Camera.CameraType = Enum.CameraType.Scriptable
 
 							while autoKillAssassinoAtivo
-								and tick() - inicio < 0.5
+								and tick() - inicio < 0.7
 								and meuHum.Health > 0
 								and alvoHum.Health > 0
 								and alvoPlr.Character do
@@ -1033,26 +1033,50 @@ task.spawn(function()
 								if not tronco then break end
 
 								local mira = calcularPontoMiraAssassino(alvoPlr.Character, tronco)
-								local posTiro = (tronco.CFrame * CFrame.new(0, 0, 5)).Position
+								local dir = (mira - hrp.Position).Unit
+								local posTiro = mira - dir * 8
 
 								hrp.AssemblyLinearVelocity = Vector3.zero
 								hrp.AssemblyAngularVelocity = Vector3.zero
 								hrp.CFrame = CFrame.lookAt(posTiro, mira)
-								Camera.CFrame = CFrame.lookAt(hrp.Position + Vector3.new(0, 1.5, 0), mira)
+								Camera.CFrame = CFrame.lookAt(posTiro + Vector3.new(0, 1.5, 0), mira)
+
+								-- 🔑 Atualiza o Mouse para apontar no alvo (MM2 depende disso pra validar o tiro)
+								pcall(function()
+									local camRay = Camera:ViewportPointToRay(
+										Camera.ViewportSize.X / 2,
+										Camera.ViewportSize.Y / 2
+									)
+									local ray = Ray.new(camRay.Origin, camRay.Direction * 500)
+									local hitPart, hitPos = Workspace:FindPartOnRay(ray, p.Character)
+									if hitPart and hitPos then
+										Mouse.Target = hitPart
+										Mouse.Hit = CFrame.new(hitPos)
+										Mouse.Origin = camRay.Origin
+										Mouse.UnitRay = ray
+									end
+								end)
 
 								local t = tick() - inicio
+
 								if arma.Parent ~= meuChar then
 									meuHum:EquipTool(arma)
-								elseif (tiros == 0 and t > 0.08) or (tiros == 1 and t > 0.3) then
-									arma:Activate()
-									tiros += 1
+								else
+									-- 🔑 Espera mais tempo pro servidor confirmar o Equipped antes de atirar
+									if tiros == 0 and t > 0.25 then
+										arma:Activate()
+										tiros = 1
+									elseif tiros == 1 and t > 0.5 then
+										arma:Activate()
+										tiros = 2
+									end
 								end
 
 								RunService.Heartbeat:Wait()
 							end
 						end)
 
-						-- volta sempre, mesmo se der erro
+						-- Volta sempre, mesmo se der erro
 						pcall(function()
 							if hrp and hrp.Parent then
 								hrp.AssemblyLinearVelocity = Vector3.zero
