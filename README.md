@@ -1,5 +1,6 @@
 -- ==================== SISTEMA DE KEY (PRIMEIRO) ====================
 local KEY_CORRETA = "157"
+local VERSAO_HUB = "v83" -- Mude aqui para v84, v85... a cada update
 local p = game.Players.LocalPlayer
 local PlayerGui = p:WaitForChild("PlayerGui")
 
@@ -101,7 +102,7 @@ local textoVersao = Instance.new("TextLabel", fundoPreto)
 textoVersao.Size = UDim2.new(1, 0, 0.1, 0)
 textoVersao.Position = UDim2.new(0, 0, 0.58, 0)
 textoVersao.BackgroundTransparency = 1
-textoVersao.Text = "Versão: v79"
+textoVersao.Text = "Versão: " .. VERSAO_HUB
 textoVersao.TextColor3 = Color3.fromRGB(200, 200, 200)
 textoVersao.TextSize = 24
 textoVersao.Font = Enum.Font.Code
@@ -215,7 +216,8 @@ local function FlingNoAlvo(alvoPlayer)
 	flingEmAndamento = true
 
 	task.spawn(function()
-		local posOriginal = hrp.CFrame
+		-- Salva a posição original e calcula 5 bonecos R6 acima (5 x 5 studs = 25 studs)
+		local posRetorno = hrp.CFrame + Vector3.new(0, 25, 0)
 		local alturaOriginal = Workspace.FallenPartsDestroyHeight
 		pcall(function() Workspace.FallenPartsDestroyHeight = 0/0 end)
 
@@ -238,7 +240,6 @@ local function FlingNoAlvo(alvoPlayer)
 
 			while tick() - inicio < 2.5 do
 				if not hrp.Parent or not alvoHrp.Parent or alvoHum.Health <= 0 then break end
-				-- alvo já foi arremessado
 				if alvoHrp.AssemblyLinearVelocity.Magnitude > 400 then break end
 
 				for _, parte in ipairs(char:GetDescendants()) do
@@ -249,14 +250,12 @@ local function FlingNoAlvo(alvoPlayer)
 				local velH = Vector3.new(vel.X, 0, vel.Z).Magnitude
 
 				if velH < 6 and math.abs(vel.Y) < 6 then
-					-- parado
 					angulo += 100
 					fase(CFrame.new(0, 1.5, 0), CFrame.Angles(math.rad(angulo), 0, 0))
 					fase(CFrame.new(0, -1.5, 0), CFrame.Angles(math.rad(angulo), 0, 0))
 					fase(CFrame.new(2.25, 1.5, -2.25), CFrame.Angles(math.rad(angulo), 0, 0))
 					fase(CFrame.new(-2.25, -1.5, 2.25), CFrame.Angles(math.rad(angulo), 0, 0))
 				else
-					-- correndo, andando, pulando ou caindo
 					local lead = alvoHum.MoveDirection * (velH / 1.25) + Vector3.new(0, vel.Y / 8, 0)
 					local ws = math.max(alvoHum.WalkSpeed, 8)
 					fase(CFrame.new(0, 1.5, ws) + lead, CFrame.Angles(math.rad(90), 0, 0))
@@ -269,19 +268,31 @@ local function FlingNoAlvo(alvoPlayer)
 			end
 		end)
 
-		-- limpeza e volta
+		-- Limpeza, reativação da colisão e teleporte para 5 bonecos R6 acima (25 studs)
 		pcall(function() bt:Destroy() end)
 		pcall(function()
+			if char then
+				for _, parte in ipairs(char:GetDescendants()) do
+					if parte:IsA("BasePart") and parte.Name ~= "HumanoidRootPart" then
+						parte.CanCollide = true
+					end
+				end
+			end
+
 			local t0 = tick()
 			repeat
 				if hrp and hrp.Parent then
-					hrp.CFrame = posOriginal * CFrame.new(0, 0.5, 0)
 					hrp.AssemblyLinearVelocity = Vector3.zero
 					hrp.AssemblyAngularVelocity = Vector3.zero
+					hrp.CFrame = posRetorno
 				end
 				RunService.Heartbeat:Wait()
-			until tick() - t0 > 0.4
-			Camera.CameraSubject = meuHum
+			until tick() - t0 > 0.45
+
+			if meuHum and meuHum.Parent then
+				meuHum:ChangeState(Enum.HumanoidStateType.GettingUp)
+				Camera.CameraSubject = meuHum
+			end
 		end)
 		pcall(function() Workspace.FallenPartsDestroyHeight = alturaOriginal end)
 
@@ -556,7 +567,7 @@ strokeMain.Color = Color3.fromRGB(255, 0, 0)
 local titulo = Instance.new("TextLabel", f)
 titulo.Size = UDim2.new(1, -40, 0, 30)
 titulo.Position = UDim2.new(0, 10, 0, 5)
-titulo.Text = "xX_Xx Hub v79"
+titulo.Text = "xX_Xx Hub " .. VERSAO_HUB
 titulo.Font = Enum.Font.Code
 titulo.TextSize = 16
 titulo.TextColor3 = Color3.fromRGB(255, 0, 0)
@@ -1041,7 +1052,7 @@ task.spawn(function()
 								hrp.CFrame = CFrame.lookAt(posTiro, mira)
 								Camera.CFrame = CFrame.lookAt(posTiro + Vector3.new(0, 1.5, 0), mira)
 
-								-- 🔑 Atualiza o Mouse para apontar no alvo (MM2 depende disso pra validar o tiro)
+								-- Atualiza o Mouse para apontar no alvo (MM2 depende disso pra validar o tiro)
 								pcall(function()
 									local camRay = Camera:ViewportPointToRay(
 										Camera.ViewportSize.X / 2,
@@ -1062,7 +1073,6 @@ task.spawn(function()
 								if arma.Parent ~= meuChar then
 									meuHum:EquipTool(arma)
 								else
-									-- 🔑 Espera mais tempo pro servidor confirmar o Equipped antes de atirar
 									if tiros == 0 and t > 0.25 then
 										arma:Activate()
 										tiros = 1
