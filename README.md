@@ -1,6 +1,6 @@
 -- ==================== SISTEMA DE KEY (PRIMEIRO) ====================
 local KEY_CORRETA = "157"
-local VERSAO_HUB = "v84" -- Mude aqui para v84, v85... a cada update
+local VERSAO_HUB = "v83" -- Mude aqui para v84, v85... a cada update
 local p = game.Players.LocalPlayer
 local PlayerGui = p:WaitForChild("PlayerGui")
 
@@ -408,56 +408,31 @@ local function aplicarInvisibilidadePersonagem(ativar)
 	end
 end
 
--- ==================== DETECÇÃO MELHORADA MM2 ====================
 local function detectarPapelMM2(plr)
 	local char = plr.Character
 	local backpack = plr:FindFirstChildOfClass("Backpack")
 	local temFaca, temArma = false, false
-
+	
 	local function verificarObjeto(obj)
 		if obj:IsA("Tool") then
 			local nome = obj.Name:lower()
-			if nome:find("knife") or nome:find("faca") or nome:find("blade") then
+			if nome:find("knife") or nome:find("faca") then
 				temFaca = true
-			elseif nome:find("gun") or nome:find("revolver") or nome:find("arma") or nome:find("pistol") then
+			elseif nome:find("gun") or nome:find("revolver") or nome:find("arma") then
 				temArma = true
 			end
 		end
 	end
-
+	
 	if char then
-		for _, v in ipairs(char:GetChildren()) do
-			verificarObjeto(v)
-		end
+		for _, v in pairs(char:GetChildren()) do verificarObjeto(v) end
 	end
 	if backpack then
-		for _, v in ipairs(backpack:GetChildren()) do
-			verificarObjeto(v)
-		end
+		for _, v in pairs(backpack:GetChildren()) do verificarObjeto(v) end
 	end
-
-	for _, fonte in ipairs({plr, char}) do
-		if fonte then
-			for _, desc in ipairs(fonte:GetDescendants()) do
-				if desc:IsA("StringValue") or desc:IsA("ObjectValue") then
-					local n = desc.Name:lower()
-					local valStr = desc:IsA("StringValue") and desc.Value:lower() or ""
-					if n:find("role") or n:find("papel") or n:find("murder") or valStr:find("murder") then
-						if valStr:find("murder") or valStr:find("assassino") then
-							return "Murderer"
-						elseif valStr:find("sheriff") or valStr:find("xerife") or valStr:find("hero") then
-							return "Sheriff"
-						end
-					end
-				end
-			end
-		end
-	end
-
-	if temFaca then
-		return "Murderer"
-	elseif temArma then
-		return "Sheriff"
+	
+	if temFaca then return "Murderer"
+	elseif temArma then return "Sheriff"
 	end
 	return "Innocent"
 end
@@ -1818,6 +1793,32 @@ local function obterAlvoAimbotGeral()
 					parteAlvoObj = plr.Character:FindFirstChild("HumanoidRootPart") or plr.Character:FindFirstChild("UpperTorso") or plr.Character:FindFirstChild("Torso")
 				end
 				
+				if parteAlvoObj then
+					local screenPos, onScreen = Camera:WorldToViewportPoint(parteAlvoObj.Position)
+					if onScreen then
+						local distTela = (Vector2.new(screenPos.X, screenPos.Y) - centroTela).Magnitude
+						if distTela <= fovCircle.Radius and distTela < menorDistancia then
+							menorDistancia = distTela
+							melhorAlvo = parteAlvoObj
+						end
+					end
+				end
+			end
+		end
+	end
+	return melhorAlvo
+end
+
+local function obterAlvoAssassinoMM2()
+	local melhorAlvo = nil
+	local menorDistancia = math.huge
+	local centroTela = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+	
+	for _, plr in pairs(Pessoas:GetPlayers()) do
+		if plr ~= p and plr.Character and detectarPapelMM2(plr) == "Murderer" then
+			local h = plr.Character:FindFirstChildOfClass("Humanoid")
+			if h and h.Health > 0 then
+				local parteAlvoObj = plr.Character:FindFirstChild("HumanoidRootPart") or plr.Character:FindFirstChild("UpperTorso") or plr.Character:FindFirstChild("Torso")
 				if parteAlvoObj then
 					local screenPos, onScreen = Camera:WorldToViewportPoint(parteAlvoObj.Position)
 					if onScreen then
